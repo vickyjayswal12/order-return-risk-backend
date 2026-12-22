@@ -1,0 +1,27 @@
+services:
+  api:
+    build: .
+    command: sh -c "npx prisma migrate deploy && node dist/main.js"
+    ports: ["3000:3000"]
+    env_file: .env
+    environment:
+      REDIS_HOST: redis
+    volumes: ["./uploads:/app/uploads"]
+    depends_on: [redis]
+    restart: unless-stopped
+  worker:
+    build: .
+    command: ["node","dist/worker.js"]
+    env_file: .env
+    environment:
+      REDIS_HOST: redis
+    volumes: ["./uploads:/app/uploads"]
+    depends_on: [redis]
+    restart: unless-stopped
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server","--appendonly","yes"]
+    volumes: ["redis_data:/data"]
+    restart: unless-stopped
+volumes:
+  redis_data:

@@ -1,0 +1,97 @@
+generator client { provider = "prisma-client-js" }
+datasource db { provider = "postgresql"; url = env("DATABASE_URL") }
+
+enum Marketplace { MEESHO FLIPKART AMAZON }
+enum UploadType { ORDER_LABELS RETURN_EXCEL }
+enum BatchStatus { QUEUED PROCESSING COMPLETED PARTIAL_FAILED FAILED }
+enum OrderType { NEW_ORDER HISTORICAL_ORDER }
+enum ReturnType { CUSTOMER_RETURN RTO }
+
+model Tenant {
+  id String @id @default(uuid()) @db.Uuid
+  name String
+  createdAt DateTime @default(now())
+  users User[]
+  orders Order[]
+  returnedBuyers OrderReturnedBuyer[]
+  unmatchedReturns UnmatchedReturnedOrder[]
+  batches ImportBatch[]
+}
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  email String @unique
+  passwordHash String?
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields:[tenantId], references:[id], onDelete:Cascade)
+}
+model Order {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  marketplace Marketplace
+  subOrderId String
+  orderId String?
+  buyerName String?
+  normalizedBuyerName String?
+  buyerAddress String?
+  normalizedBuyerAddress String?
+  buyerPhone String?
+  orderType OrderType @default(NEW_ORDER)
+  orderDate DateTime?
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields:[tenantId], references:[id], onDelete:Cascade)
+  returnedBuyerLinks OrderReturnedBuyer[]
+  @@unique([tenantId, marketplace, subOrderId])
+  @@index([tenantId, marketplace, normalizedBuyerName])
+  @@index([tenantId, marketplace, normalizedBuyerAddress])
+}
+model OrderReturnedBuyer {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  marketplace Marketplace
+  buyerName String
+  normalizedBuyerName String
+  buyerAddress String?
+  normalizedBuyerAddress String?
+  buyerPhone String?
+  orderId String @db.Uuid
+  returnDate DateTime?
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields:[tenantId], references:[id], onDelete:Cascade)
+  order Order @relation(fields:[orderId], references:[id], onDelete:Cascade)
+  @@unique([tenantId, orderId])
+  @@index([tenantId, marketplace, normalizedBuyerName])
+  @@index([tenantId, marketplace, normalizedBuyerAddress])
+}
+model UnmatchedReturnedOrder {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  marketplace Marketplace
+  subOrderId String
+  orderId String?
+  buyerName String?
+  returnDate DateTime?
+  returnType ReturnType @default(CUSTOMER_RETURN)
+  rawData Json?
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields:[tenantId], references:[id], onDelete:Cascade)
+  @@unique([tenantId, marketplace, subOrderId])
+  @@index([tenantId, marketplace, subOrderId])
+}
+model ImportBatch {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  marketplace Marketplace
+  uploadType UploadType
+  fileName String
+  filePath String
+  status BatchStatus @default(QUEUED)
+  totalItems Int @default(0)
+  processedItems Int @default(0)
+  failedItems Int @default(0)
+  errorMessage String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields:[tenantId], references:[id], onDelete:Cascade)
+  @@index([tenantId, createdAt])
+}
